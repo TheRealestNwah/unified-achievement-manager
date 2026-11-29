@@ -35,13 +35,15 @@ export interface GameAchievementSchema {
     displayName: string;
     description?: string;
     iconUrl?: string;
+    // Steam's schema marks secret achievements and withholds their text.
+    hidden?: boolean;
 }
 
 export async function getSchemaForGame(appId: number): Promise<GameAchievementSchema[]> {
     const data = await get<{
         game?: {
             availableGameStats?: {
-                achievements?: Array<{ name: string; displayName: string; description?: string; icon?: string }>;
+                achievements?: Array<{ name: string; displayName: string; description?: string; icon?: string; hidden?: number }>;
             };
         };
     }>("/ISteamUserStats/GetSchemaForGame/v2/", { appid: String(appId) });
@@ -52,7 +54,37 @@ export async function getSchemaForGame(appId: number): Promise<GameAchievementSc
         displayName: a.displayName,
         description: a.description,
         iconUrl: a.icon,
+        ...(a.hidden ? { hidden: true } : {}),
     }));
+}
+
+// The Web API leaves a hidden achievement's description blank, but the public
+// community stats page embeds the full text. Returns api name -> description,
+// or an empty map if the page can't be fetched or parsed (the caller just
+// shows no description then).
+export async function getHiddenDescriptions(appId: number): Promise<Map<string, string>> {
+    const found = new Map<string, string>();
+    try {
+        const res = await fetch(`https://steamcommunity.com/stats/${appId}/achievements/?l=english`, {
+            headers: { "User-Agent": "Mozilla/5.0 (Unified Achievement Manager)" },
+        });
+        if (!res.ok) return found;
+        const html = await res.text();
+        // The page embeds its data as JSON inside an HTML-escaped attribute.
+        const text = html.replace(/&quot;/g, '"').replace(/\\"/g, '"');
+        const re = /"api_name":"([^"]+)","name":"[^"]*","description":"([^"]*)","hidden":true/g;
+        for (const m of text.matchAll(re)) {
+            try {
+                const description = JSON.parse(`"${m[2]}"`) as string;
+                if (description) found.set(m[1], description);
+            } catch {
+                // skip an entry with a malformed escape
+            }
+        }
+    } catch {
+        // network failure: fall through with whatever was found
+    }
+    return found;
 }
 
 export interface PlayerAchievement {

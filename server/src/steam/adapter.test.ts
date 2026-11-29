@@ -6,6 +6,7 @@ const client = vi.hoisted(() => ({
     getOwnedGames: vi.fn(),
     getSchemaForGame: vi.fn(),
     getPlayerAchievements: vi.fn(),
+    getHiddenDescriptions: vi.fn(),
 }));
 vi.mock("./client", () => client);
 const getCachedGlobalPercentages = vi.hoisted(() => vi.fn());
@@ -25,7 +26,7 @@ describe("Steam adapter", () => {
     it("marks each owned game with its playtime and last-played time", async () => {
         const session = await steamAdapter.connect(account);
         expect(await session.listOwnedGames()).toEqual([
-            { platformGameId: "620", changeMarker: "90:1700000000", details: expect.objectContaining({ name: "Portal 2" }) },
+            { platformGameId: "620", changeMarker: "90:1700000000:h", details: expect.objectContaining({ name: "Portal 2" }) },
         ]);
         expect(client.getOwnedGames).toHaveBeenCalledWith("steam-id");
     });
@@ -64,5 +65,20 @@ describe("Steam adapter", () => {
             ],
         });
         expect(client.getPlayerAchievements).toHaveBeenCalledWith(620, "steam-id");
+    });
+
+    it("labels hidden achievements and fills in their description from the community page", async () => {
+        client.getSchemaForGame.mockResolvedValue([{ name: "ACH_H", displayName: "Secret", hidden: true }]);
+        client.getHiddenDescriptions.mockResolvedValue(new Map([["ACH_H", "Do the secret thing."]]));
+        client.getPlayerAchievements.mockResolvedValue([]);
+        const session = await steamAdapter.connect(account);
+        const [game] = await session.listOwnedGames();
+        const result = await session.fetchAchievementList(game);
+
+        expect(result.kind === "achievements" && result.achievements[0]).toMatchObject({
+            name: "[Hidden] Secret",
+            description: "Do the secret thing.",
+        });
+        expect(client.getHiddenDescriptions).toHaveBeenCalledWith(620);
     });
 });
