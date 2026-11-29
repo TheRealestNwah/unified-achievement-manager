@@ -46,7 +46,7 @@ describe("Steam client response parsing", () => {
                 availableGameStats: {
                     achievements: [
                         { name: "ACH_WIN", displayName: "Winner", description: "Win once", icon: "https://cdn.test/win.jpg" },
-                        { name: "ACH_HIDDEN", displayName: "Secret" },
+                        { name: "ACH_HIDDEN", displayName: "Secret", hidden: 1 },
                     ],
                 },
             },
@@ -54,7 +54,7 @@ describe("Steam client response parsing", () => {
 
         await expect(getSchemaForGame(10)).resolves.toEqual([
             { name: "ACH_WIN", displayName: "Winner", description: "Win once", iconUrl: "https://cdn.test/win.jpg" },
-            { name: "ACH_HIDDEN", displayName: "Secret", description: undefined, iconUrl: undefined },
+            { name: "ACH_HIDDEN", displayName: "Secret", description: undefined, iconUrl: undefined, hidden: true },
         ]);
     });
 

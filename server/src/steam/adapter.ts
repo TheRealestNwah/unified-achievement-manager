@@ -1,5 +1,5 @@
 import { PlatformAdapter } from "../sync/platformAdapter";
-import { getOwnedGames, getPlayerAchievements, getSchemaForGame, OwnedGame as SteamOwnedGame } from "./client";
+import { getHiddenDescriptions, getOwnedGames, getPlayerAchievements, getSchemaForGame, OwnedGame as SteamOwnedGame } from "./client";
 import { getCachedGlobalPercentages } from "./globalRarityCache";
 
 // Steam's CDN serves box art at a predictable per-appid URL - no API call
@@ -28,8 +28,12 @@ export function steamCoverUrl(appid: number): string {
 // dropping this skip entirely, which would mean re-fetching every game's
 // achievements on every sync.
 export function steamChangeMarker(playtimeForever: number, rtimeLastPlayed: number): string {
-    return `${playtimeForever}:${rtimeLastPlayed}`;
+    // The "h" suffix marks syncs that label hidden achievements and fill in
+    // their descriptions, so every game is re-fetched once after that landed.
+    return `${playtimeForever}:${rtimeLastPlayed}:h`;
 }
+
+export const HIDDEN_PREFIX = "[Hidden] ";
 
 export const steamAdapter: PlatformAdapter<SteamOwnedGame> = {
     platformId: "steam",
@@ -57,6 +61,10 @@ export const steamAdapter: PlatformAdapter<SteamOwnedGame> = {
                     getPlayerAchievements(appid, steamId),
                     getCachedGlobalPercentages(appid),
                 ]);
+                // Hidden achievements come back from the Web API without a
+                // description; the community page has it.
+                const needsText = schema.some((a) => a.hidden && !a.description);
+                const hiddenText = needsText ? await getHiddenDescriptions(appid) : new Map<string, string>();
                 const unlockByName = new Map(playerAchievements.map((a) => [a.apiname, a]));
 
                 return {
@@ -68,8 +76,8 @@ export const steamAdapter: PlatformAdapter<SteamOwnedGame> = {
                         const unlocked = Boolean(unlock?.achieved);
                         return {
                             id: achievement.name,
-                            name: achievement.displayName,
-                            description: achievement.description,
+                            name: achievement.hidden ? `${HIDDEN_PREFIX}${achievement.displayName}` : achievement.displayName,
+                            description: achievement.description || hiddenText.get(achievement.name) || undefined,
                             rarity: globalPercentages.get(achievement.name),
                             iconUrl: achievement.iconUrl,
                             unlocked,

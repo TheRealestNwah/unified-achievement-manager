@@ -106,6 +106,17 @@ export async function getOrCreateAchievementLink(gameId: string, ref: PlatformAc
                 existing.rows[0].canonical_achievement_id,
             ]);
         }
+        // Backfill text that arrived after the row was created: a hidden
+        // Steam achievement's description and its "[Hidden] " label.
+        const canonicalId = existing.rows[0].canonical_achievement_id;
+        if (description) {
+            await pool.query("update canonical_achievements set description = $1 where id = $2 and description is null", [description, canonicalId]);
+            await pool.query("update achievement_platform_links set platform_description = $1 where id = $2 and platform_description is null", [description, existing.rows[0].id]);
+        }
+        if (name.startsWith("[Hidden] ")) {
+            await pool.query("update canonical_achievements set name = $1 where id = $2 and name = $3", [name.trim(), canonicalId, name.slice(9).trim()]);
+            await pool.query("update achievement_platform_links set platform_name = $1 where id = $2", [name, existing.rows[0].id]);
+        }
         return existing.rows[0].id;
     }
 
