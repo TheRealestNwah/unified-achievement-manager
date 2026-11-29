@@ -5113,7 +5113,7 @@ async function initDesktopSettingsRows(setup) {
         document.getElementById("desktop-keep-in-tray-toggle").setAttribute("aria-label", "Show menu bar icon");
         const updateToggle = document.getElementById("desktop-automatic-updates-toggle");
         updateToggle.disabled = true;
-        updateToggle.closest(".platform-row").querySelector(".platform-note").textContent = "Mac previews are updated manually. Check now opens the builds page; automatic updates require signed Mac releases.";
+        updateToggle.closest(".platform-row").querySelector(".platform-note").textContent = "Mac builds are updated manually. Check now opens the releases page; automatic updates require signed Mac releases.";
     }
     // Runs in the Electron main process, which shows its own result dialogs
     // (see #496). Missing in an app older than the preload that provides it.

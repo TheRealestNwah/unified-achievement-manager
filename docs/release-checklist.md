@@ -8,7 +8,7 @@ A green CI run is required, but it doesn't replace the live checks below. **Do n
 - [ ] `master` is clean and current, and its CI is green: server lint/typecheck/unit/integration/embedded-PostgreSQL tests, the `desktop` typecheck, and the `windows-installer` job, including its install → launch → uninstall smoke test.
 - [ ] `npm audit --omit=dev` in `server/` and `desktop/`. Review any remaining advisory rather than suppressing it.
 - [ ] `desktop/package.json` and `server/package.json` versions match the version being released.
-- [ ] Download the `Unified-Achievement-Manager-Setup` artifact from the release commit's CI run. Those exact files (the installer, its `.blockmap`, and `latest.yml`) are what get published.
+- [ ] Nothing to download by hand: pushing the tag runs the Release workflow, which rebuilds the Windows installer and the Apple Silicon Mac DMG from the tagged commit, smoke-tests both, and publishes the release.
 
 ## Installer smoke test (on a real Windows machine, not a dev checkout)
 
@@ -30,14 +30,16 @@ A green CI run is required, but it doesn't replace the live checks below. **Do n
 
 ## Publishing (only after explicit approval)
 
-- [ ] Tag the release commit (`v<version>`) and publish a GitHub Release with `Unified-Achievement-Manager-Setup-<version>.exe`, its `.blockmap`, and `latest.yml` attached - installed copies auto-update from the latest release's `latest.yml`, so a release without it is invisible to them. Publish as a full release, not a draft or pre-release and short release notes: what's new, the SmartScreen note, and where data lives.
-- [ ] Record the commit, the CI run the installer came from, and the smoke-test results in the release notes.
+- [ ] Push the tag (`v<version>`, matching the version in both `package.json` files; the workflow checks). The Release workflow (`.github/workflows/release.yml`) publishes a full (not draft or pre-release) GitHub Release with `Unified-Achievement-Manager-Setup-<version>.exe`, its `.blockmap`, `latest.yml` and `Unified-Achievement-Manager-<version>-mac-arm64.dmg` attached. Installed Windows copies auto-update from the latest release's `latest.yml`, which is why the release is created with every file already attached.
+- [ ] The release notes start with a standard install block, which includes the macOS disclaimer: **Mac builds are not tested on real hardware and are unsigned.** The workflow adds it. Edit the generated notes afterwards to add what's new.
+- [ ] If the Mac job failed, the release is published with Windows only. Fix the cause, then run the Release workflow by hand (Actions → Release → Run workflow) with the tag to attach the Mac DMG.
+- [ ] Record the commit and the Release workflow run in the release notes.
 - [ ] Branch cleanup happens only after PRs are merged.
+
+## macOS
+
+Mac builds ship with every release but get no hands-on testing (see [macOS builds](macos.md)). Don't list a Mac feature as verified in release notes unless someone tried it on a real Mac.
 
 ## Rollback
 
 Users keep their data folder across uninstalls, so a bad release is rolled back by pointing people at the previous installer: uninstall, then install the older version. Changes to `db/schema.sql` must stay backward compatible within 1.x so an older version can still open a newer data folder. Never ship anything that regenerates `secrets.json`.
-
-## macOS development preview
-
-See [macOS build instructions and release gates](macos.md). PR CI builds and smoke-tests the Apple Silicon package (Intel Macs aren't supported); no Mac release has been published.

@@ -243,13 +243,13 @@ export async function updateStillInstalling(): Promise<boolean> {
 export async function checkForUpdatesNow(): Promise<void> {
     if (process.platform === "darwin") {
         const { response } = await dialog.showMessageBox({
-            title: "Mac preview updates",
-            message: "Mac preview builds are updated manually.",
-            detail: "Automatic updates will be available once Mac builds are signed. Download the next preview from the project's GitHub Actions artifacts.",
-            buttons: ["Open builds", "Cancel"],
+            title: "Mac updates",
+            message: "Mac builds are updated manually.",
+            detail: "Automatic updates will be available once Mac builds are signed. Download the newest version from the project's GitHub Releases page.",
+            buttons: ["Open releases", "Cancel"],
             cancelId: 1,
         });
-        if (response === 0) await shell.openExternal("https://github.com/TheRealestNwah/unified-achievement-manager/actions");
+        if (response === 0) await shell.openExternal("https://github.com/TheRealestNwah/unified-achievement-manager/releases/latest");
         return;
     }
     if (!options) {
