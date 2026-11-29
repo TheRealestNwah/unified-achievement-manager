@@ -128,6 +128,6 @@ An achievement's tier is inherited from PSN (`tier_source = 'psn_native'`) or in
 
 Platform credentials and the Steam Web API key are encrypted at rest with AES-256-GCM. Sessions use `HttpOnly`, `SameSite=Lax` cookies. The server only listens on `127.0.0.1`, and the dashboard is served with a nonce-based Content-Security-Policy.
 
-## macOS development preview
+## macOS
 
-See [macOS build instructions and release gates](macos.md). PR CI builds and smoke-tests the Apple Silicon package (Intel Macs aren't supported); no Mac release has been published.
+See [macOS builds](macos.md). PR CI and the release workflow build and smoke-test the Apple Silicon package (Intel Macs aren't supported).

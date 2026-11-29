@@ -1,0 +1,156 @@
+name: Release
+
+# Pushing a v* tag is the release approval (see docs/release-checklist.md).
+# It builds the Windows installer and the Apple Silicon DMG from the tagged
+# commit, smoke-tests both, and publishes one GitHub Release with every file
+# attached, so installed copies see latest.yml the moment the release exists.
+#
+# A Mac failure doesn't block the Windows release. To attach the Mac DMG to an
+# existing release afterwards, run this workflow by hand (Actions -> Release ->
+# Run workflow) with that tag: it builds only the Mac package and uploads it.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to attach the Mac DMG to (e.g. v1.4.0)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - name: Tag matches the package versions
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          for pkg in desktop/package.json server/package.json; do
+            version=$(node -p "require('./$pkg').version")
+            if [ "v$version" != "$TAG" ]; then
+              echo "::error::$pkg is version $version but the tag is $TAG"
+              exit 1
+            fi
+          done
+
+  windows:
+    needs: verify
+    # The by-hand run only re-builds the Mac package.
+    if: github.event_name == 'push'
+    runs-on: windows-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+        working-directory: server
+      - run: npm ci
+        working-directory: desktop
+      - run: npm run dist
+        working-directory: desktop
+      - name: Install, launch, and uninstall the built installer
+        shell: pwsh
+        run: |
+          $installer = (Get-ChildItem desktop/release/Unified-Achievement-Manager-Setup-*.exe).FullName
+          ./desktop/scripts/smoke-test.ps1 -Installer $installer
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-windows
+          path: |
+            desktop/release/Unified-Achievement-Manager-Setup-*.exe
+            desktop/release/Unified-Achievement-Manager-Setup-*.exe.blockmap
+            desktop/release/latest.yml
+          retention-days: 14
+
+  macos:
+    needs: verify
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+        working-directory: server
+      - run: npm ci
+        working-directory: desktop
+      - run: npm run dist:mac
+        working-directory: desktop
+      - name: Install DMG, launch twice, quit, and remove app
+        working-directory: desktop
+        run: node scripts/smoke-test-macos.mjs release/Unified-Achievement-Manager-*-mac-arm64.dmg
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-macos
+          # Only the DMG is published. The zip and latest-mac.yml are for
+          # auto-update, which Mac builds don't have (they're unsigned).
+          path: desktop/release/Unified-Achievement-Manager-*-mac-arm64.dmg
+          retention-days: 14
+
+  publish:
+    needs: [windows, macos]
+    # Windows must have succeeded (or been skipped on a Mac-only re-run); Mac
+    # may have failed. The step below fails if there is nothing to publish.
+    if: ${{ !cancelled() && needs.windows.result != 'failure' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+        continue-on-error: true
+      - name: Publish the release (or attach the Mac DMG to it)
+        run: |
+          shopt -s nullglob
+          assets=(files/*)
+          if [ ${#assets[@]} -eq 0 ]; then
+            echo "::error::Nothing was built, so there is nothing to publish"
+            exit 1
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --clobber
+          else
+            cat > notes.md <<'EOF'
+          ## Install
+
+          **Windows 10/11 (64-bit):** download `Unified-Achievement-Manager-Setup-<version>.exe` and run it. The installer isn't code-signed, so SmartScreen may warn you: click **More info**, then **Run anyway**.
+
+          **macOS (Apple Silicon only):** download `Unified-Achievement-Manager-<version>-mac-arm64.dmg`. This build is for Apple Silicon Macs; Intel Macs aren't supported. If the Mac file is missing from this release, its build failed and it will be added later.
+
+          > **macOS builds are not tested on real Mac hardware.** They are built and smoke-tested by automation only. They aren't signed or notarized (there's no paid Apple developer account), so macOS blocks the first launch of each download: open **System Settings → Privacy & Security** and click **Open Anyway**. Mac builds don't update themselves; download each new version.
+
+          Your data lives in `%APPDATA%\Unified Achievement Manager` on Windows and `~/Library/Application Support/Unified Achievement Manager` on Mac.
+
+          ---
+          EOF
+            gh release create "$TAG" "${assets[@]}" --title "${TAG#v}" --notes-file notes.md --generate-notes --verify-tag
+          fi

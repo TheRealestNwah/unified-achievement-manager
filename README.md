@@ -1,6 +1,6 @@
 # Unified Achievement Manager
 
-A Windows desktop app that pulls your Steam, Xbox, PlayStation, RetroAchievements, GOG, and RPCS3 (PS3 emulator) achievements into one place, with a unified score and level modeled on PlayStation's trophy system. Everything runs on your own computer. There's no server to set up, no account with us, and nothing leaves your PC except the requests to the platforms you connect.
+A Windows and macOS (Apple Silicon) desktop app that pulls your Steam, Xbox, PlayStation, RetroAchievements, GOG, and RPCS3 (PS3 emulator) achievements into one place, with a unified score and level modeled on PlayStation's trophy system. Everything runs on your own computer. There's no server to set up, no account with us, and nothing leaves your PC except the requests to the platforms you connect.
 
 - Every achievement gets a PSN-style tier (Bronze/Silver/Gold/Platinum). If a game exists on PlayStation, its native trophy tier wins, even for the Steam or Xbox version of the same achievement. Otherwise the tier comes from global unlock rarity.
 - One combined score and level across all connected platforms, following a PSN-like leveling curve.
@@ -29,6 +29,8 @@ The screenshots use made-up sample data.
 3. The installer isn't code-signed yet, so Windows SmartScreen may say it "protected your PC" from an unrecognized app. Click **More info**, then **Run anyway**.
 
 Windows 10/11, 64-bit. The installer is about 135 MB because it bundles its own private copy of PostgreSQL, which only the app uses.
+
+**On a Mac (Apple Silicon only):** download `Unified-Achievement-Manager-<version>-mac-arm64.dmg` from the same Releases page, open it and drag the app into Applications. See [macOS](#macos) below: these builds are untested on real hardware and must be approved by hand on first launch.
 
 ## First run
 
@@ -94,6 +96,14 @@ never expected.
 
 MIT — see [LICENSE](LICENSE).
 
-## macOS development preview
+## macOS
 
-See [macOS build instructions and release gates](docs/macos.md). PR CI builds and smoke-tests the Apple Silicon package (Intel Macs aren't supported); no Mac release has been published.
+Every release also includes an Apple Silicon (M1 and later) Mac build. Intel Macs aren't supported.
+
+> **macOS builds are not tested on real Mac hardware.** They are built and smoke-tested by automation only, and they aren't signed or notarized because there's no paid Apple developer account. Treat it as experimental: it may have problems the Windows version doesn't.
+
+- **First launch needs a manual approval.** Because the app is unsigned, macOS blocks it the first time you open each download. Open **System Settings → Privacy & Security**, scroll to the message about the app, and click **Open Anyway**. You do this once per downloaded version; it doesn't expire or need re-doing on a schedule.
+- **No automatic updates.** Download each new version from the [Releases page](https://github.com/TheRealestNwah/unified-achievement-manager/releases). **Check now** in the app opens that page.
+- Your data lives in `~/Library/Application Support/Unified Achievement Manager`. To move between Windows and a Mac, use **File → Export for Another Computer…**.
+
+Build instructions and known limitations are in [docs/macos.md](docs/macos.md).
