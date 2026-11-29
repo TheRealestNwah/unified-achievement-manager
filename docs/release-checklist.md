@@ -40,4 +40,4 @@ Users keep their data folder across uninstalls, so a bad release is rolled back 
 
 ## macOS development preview
 
-See [macOS build instructions and release gates](macos.md). PR CI builds and smoke-tests Apple Silicon and Intel packages; no Mac release has been published.
+See [macOS build instructions and release gates](macos.md). PR CI builds and smoke-tests the Apple Silicon package (Intel Macs aren't supported); no Mac release has been published.

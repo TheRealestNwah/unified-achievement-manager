@@ -96,4 +96,4 @@ MIT — see [LICENSE](LICENSE).
 
 ## macOS development preview
 
-See [macOS build instructions and release gates](docs/macos.md). PR CI builds and smoke-tests Apple Silicon and Intel packages; no Mac release has been published.
+See [macOS build instructions and release gates](docs/macos.md). PR CI builds and smoke-tests the Apple Silicon package (Intel Macs aren't supported); no Mac release has been published.
