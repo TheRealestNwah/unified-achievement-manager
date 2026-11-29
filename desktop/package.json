@@ -93,8 +93,18 @@
     ],
     "mac": {
       "target": [
-        "dmg",
-        "zip"
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
       ],
       "artifactName": "Unified-Achievement-Manager-${version}-mac-${arch}.${ext}",
       "category": "public.app-category.entertainment",
