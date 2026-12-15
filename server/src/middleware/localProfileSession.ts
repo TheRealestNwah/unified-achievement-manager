@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { getLocalProfile } from "../auth/localProfile";
+import { csrfTokensMatch } from "./csrf";
 
 // Signs a session-less request in as the local profile (see #393), so every
 // route behind requireAuth works without a sign-in page. Only safe because
@@ -10,7 +11,9 @@ export async function signInLocalProfile(req: Request, _res: Response, next: Nex
     try {
         const profile = await getLocalProfile();
         if (!profile) return next();
-        req.login(profile, next);
+        // No stored session: the desktop shell polls without a cookie every few
+        // seconds, and each stored login would add a row to the session table.
+        req.login(profile, { session: false }, next);
     } catch (err) {
         next(err);
     }
@@ -26,5 +29,18 @@ export function requireLocalHost(port: number) {
     return (req: Request, res: Response, next: NextFunction) => {
         if (allowed.has((req.headers.host ?? "").toLowerCase())) return next();
         res.status(421).json({ error: "This server only answers requests addressed to 127.0.0.1." });
+    };
+}
+
+// The installed app's window and its main process send a token made fresh at
+// each launch (UAM_LOCAL_TOKEN), so another program or Windows user on the same
+// computer can't just open http://127.0.0.1:<port> and be signed in as the
+// profile. Not set when running from source, where the dashboard is opened in
+// an ordinary browser. The health checks stay open: they reveal nothing.
+export function requireLocalToken(token: string | undefined) {
+    return (req: Request, res: Response, next: NextFunction) => {
+        if (!token || req.path === "/healthz" || req.path === "/readyz") return next();
+        if (csrfTokensMatch(token, req.get("x-uam-token"))) return next();
+        res.status(403).json({ error: "This server only answers the Unified Achievement Manager app." });
     };
 }

@@ -1,5 +1,6 @@
 import { BrowserWindow, Notification } from "electron";
 import { showWindow } from "./tray";
+import { localFetch } from "./localFetch";
 
 // Native notifications for unlocks a sync records while the window isn't in
 // front - mostly the background scheduler's syncs (see #250). Polls the local
@@ -22,7 +23,7 @@ let pollTimer: ReturnType<typeof setInterval> | null = null;
 
 async function fetchFeed(serverUrl: string, since: string): Promise<NewUnlocksFeed | null> {
     try {
-        const res = await fetch(`${serverUrl}/api/setup/new-unlocks?since=${encodeURIComponent(since)}`);
+        const res = await localFetch(`${serverUrl}/api/setup/new-unlocks?since=${encodeURIComponent(since)}`);
         return res.ok ? ((await res.json()) as NewUnlocksFeed) : null;
     } catch {
         return null;

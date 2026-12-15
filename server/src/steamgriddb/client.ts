@@ -1,4 +1,5 @@
 import { STEAMGRIDDB_API } from "../settings/steamGridDbKey";
+import { fetchWithTimeout } from "../http";
 
 export class SteamGridDbError extends Error {
     constructor(
@@ -49,7 +50,7 @@ interface RawGrid {
 async function get<T>(path: string, apiKey: string, params: Record<string, string> = {}): Promise<T | null> {
     const url = new URL(`${STEAMGRIDDB_API}${path}`);
     for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
-    const res = await fetch(url, { headers: { Authorization: `Bearer ${apiKey}` } });
+    const res = await fetchWithTimeout(url, { headers: { Authorization: `Bearer ${apiKey}` } });
     if (res.status === 404) return null;
     if (res.status === 401 || res.status === 403) {
         throw new SteamGridDbError("SteamGridDB rejected your API key. Update it in the SteamGridDB API key setting.", res.status);
@@ -129,7 +130,7 @@ export function isSteamGridDbImageUrl(value: unknown): value is string {
 }
 
 export async function downloadGridImage(url: string, maxBytes: number): Promise<{ buffer: Buffer; mimeType: string }> {
-    const res = await fetch(url, { redirect: "error" });
+    const res = await fetchWithTimeout(url, { redirect: "error" });
     if (!res.ok || !res.body) throw new SteamGridDbError(`Couldn't download that image from SteamGridDB (${res.status}).`, res.status);
     if (Number(res.headers.get("content-length")) > maxBytes) {
         throw new SteamGridDbError("That image is too large to use as a cover.", 413);

@@ -46,11 +46,23 @@ export async function getOrCreateCanonicalGame(
             title.trim(), // some platforms pad titles and names (see #364)
             coverImageUrl ?? null,
         ]);
-        await client.query(
+        const link = await client.query(
             `insert into game_platform_links (game_id, platform_id, platform_game_id, platform_title, console_variant)
-             values ($1, $2, $3, $4, $5)`,
+             values ($1, $2, $3, $4, $5)
+             on conflict (platform_id, platform_game_id) do nothing
+             returning game_id`,
             [game.rows[0].id, platformId, platformGameId, title, consoleVariant ?? null]
         );
+        if (link.rows.length === 0) {
+            // A sync of another account created this game between the lookup
+            // above and now: drop ours and use theirs.
+            await client.query("rollback");
+            const winner = await pool.query("select game_id from game_platform_links where platform_id = $1 and platform_game_id = $2", [
+                platformId,
+                platformGameId,
+            ]);
+            return winner.rows[0].game_id;
+        }
         await client.query("commit");
         return game.rows[0].id;
     } catch (err) {
@@ -86,38 +98,81 @@ export interface PlatformAchievementInfo {
     iconUrl?: string;
 }
 
-export async function getOrCreateAchievementLink(gameId: string, ref: PlatformAchievementRef, info: PlatformAchievementInfo): Promise<string> {
+// What is already stored for a platform achievement, so a sync can tell what
+// needs filling in without a query per field.
+export interface KnownAchievementLink {
+    id: string;
+    canonical_achievement_id: string;
+    platform_achievement_id: string;
+    platform_name: string;
+    platform_description: string | null;
+    name: string;
+    description: string | null;
+    icon_url: string | null;
+}
+
+const KNOWN_LINK_COLUMNS = `apl.id, apl.canonical_achievement_id, apl.platform_achievement_id, apl.platform_name, apl.platform_description,
+    ca.name, ca.description, ca.icon_url`;
+
+// One game's achievement links in a single query, keyed by platform
+// achievement ID, to pass to getOrCreateAchievementLink while syncing that game.
+export async function loadAchievementLinks(platformId: string, platformGameId: string): Promise<Map<string, KnownAchievementLink>> {
+    const result = await pool.query(
+        `select ${KNOWN_LINK_COLUMNS} from achievement_platform_links apl
+         join canonical_achievements ca on ca.id = apl.canonical_achievement_id
+         where apl.platform_id = $1 and apl.platform_game_id = $2`,
+        [platformId, platformGameId]
+    );
+    return new Map(result.rows.map((row: KnownAchievementLink) => [row.platform_achievement_id, row]));
+}
+
+export async function getOrCreateAchievementLink(
+    gameId: string,
+    ref: PlatformAchievementRef,
+    info: PlatformAchievementInfo,
+    known?: Map<string, KnownAchievementLink>
+): Promise<string> {
     const { platformId, platformGameId, platformAchievementId } = ref;
     const { name, description, rarity: globalRarity, nativeTier, iconUrl } = info;
     // Platform achievement IDs are typically only unique within one game
     // (e.g. Steam's api names, Xbox's small per-title integer IDs), so the
     // lookup must be scoped by the platform's game ID too.
-    const existing = await pool.query(
-        "select id, canonical_achievement_id from achievement_platform_links where platform_id = $1 and platform_game_id = $2 and platform_achievement_id = $3",
-        [platformId, platformGameId, platformAchievementId]
-    );
-    if (existing.rows[0]) {
+    const row: KnownAchievementLink | undefined = known
+        ? known.get(platformAchievementId)
+        : (
+              await pool.query(
+                  `select ${KNOWN_LINK_COLUMNS} from achievement_platform_links apl
+                   join canonical_achievements ca on ca.id = apl.canonical_achievement_id
+                   where apl.platform_id = $1 and apl.platform_game_id = $2 and apl.platform_achievement_id = $3`,
+                  [platformId, platformGameId, platformAchievementId]
+              )
+          ).rows[0];
+    if (row) {
         // Same opportunistic backfill as getOrCreateCanonicalGame above -
         // achievement rows created before this field existed (or by a
         // platform with no icon data) can still pick one up on a later sync.
-        if (iconUrl) {
+        if (iconUrl && row.icon_url == null) {
             await pool.query("update canonical_achievements set icon_url = $1 where id = $2 and icon_url is null", [
                 iconUrl,
-                existing.rows[0].canonical_achievement_id,
+                row.canonical_achievement_id,
             ]);
         }
         // Backfill text that arrived after the row was created: a hidden
         // Steam achievement's description and its "[Hidden] " label.
-        const canonicalId = existing.rows[0].canonical_achievement_id;
-        if (description) {
+        const canonicalId = row.canonical_achievement_id;
+        if (description && row.description == null) {
             await pool.query("update canonical_achievements set description = $1 where id = $2 and description is null", [description, canonicalId]);
-            await pool.query("update achievement_platform_links set platform_description = $1 where id = $2 and platform_description is null", [description, existing.rows[0].id]);
+        }
+        if (description && row.platform_description == null) {
+            await pool.query("update achievement_platform_links set platform_description = $1 where id = $2 and platform_description is null", [description, row.id]);
         }
         if (name.startsWith("[Hidden] ")) {
-            await pool.query("update canonical_achievements set name = $1 where id = $2 and name = $3", [name.trim(), canonicalId, name.slice(9).trim()]);
-            await pool.query("update achievement_platform_links set platform_name = $1 where id = $2", [name, existing.rows[0].id]);
+            if (row.name === name.slice(9).trim()) {
+                await pool.query("update canonical_achievements set name = $1 where id = $2 and name = $3", [name.trim(), canonicalId, name.slice(9).trim()]);
+            }
+            if (row.platform_name !== name) await pool.query("update achievement_platform_links set platform_name = $1 where id = $2", [name, row.id]);
         }
-        return existing.rows[0].id;
+        return row.id;
     }
 
     // PSN's own trophy tier is authoritative when available (see
@@ -138,9 +193,20 @@ export async function getOrCreateAchievementLink(gameId: string, ref: PlatformAc
         const link = await client.query(
             `insert into achievement_platform_links
                 (canonical_achievement_id, platform_id, platform_game_id, platform_achievement_id, platform_name, platform_description, global_unlock_rarity)
-             values ($1, $2, $3, $4, $5, $6, $7) returning id`,
+             values ($1, $2, $3, $4, $5, $6, $7)
+             on conflict (platform_id, platform_game_id, platform_achievement_id) do nothing
+             returning id`,
             [canonical.rows[0].id, platformId, platformGameId, platformAchievementId, name, description ?? null, globalRarity ?? null]
         );
+        if (link.rows.length === 0) {
+            // Created by a concurrent sync since the lookup above: drop ours, use theirs.
+            await client.query("rollback");
+            const winner = await pool.query(
+                "select id from achievement_platform_links where platform_id = $1 and platform_game_id = $2 and platform_achievement_id = $3",
+                [platformId, platformGameId, platformAchievementId]
+            );
+            return winner.rows[0].id;
+        }
         await client.query("commit");
         return link.rows[0].id;
     } catch (err) {

@@ -1,5 +1,6 @@
 import { app, BrowserWindow, Menu, nativeImage, Tray } from "electron";
 import path from "path";
+import { localFetch } from "./localFetch";
 import { checkForUpdatesNow } from "./updater";
 
 // "Keep running in the system tray" and "Start with Windows" (see #249).
@@ -61,7 +62,7 @@ function isHiddenWindow(window: BrowserWindow | null): window is BrowserWindow {
 
 async function fetchSettings(serverUrl: string): Promise<DesktopSettings | null> {
     try {
-        const res = await fetch(`${serverUrl}/api/setup/desktop-settings`);
+        const res = await localFetch(`${serverUrl}/api/setup/desktop-settings`);
         return res.ok ? ((await res.json()) as DesktopSettings) : null;
     } catch {
         return null;

@@ -7,6 +7,7 @@ import { syncingAccountIds } from "../sync/runAccountSync";
 import { explainSyncError } from "../sync/syncErrorMessage";
 import { getGamesForUser, getAchievementsForGame, getRecentActivity, getFunStats, getFullExportData } from "./queries";
 import { recomputeUserScore } from "../scoring";
+import { userOwnsGame } from "./ownership";
 import {
     uploadCoverImage,
     uploadIconImage,
@@ -440,17 +441,6 @@ function isHttpUrl(value: unknown): value is string {
 // db/schema.sql's user_game_cover_overrides/user_achievement_icon_overrides)
 // since games/canonical_achievements are shared canonical rows across every
 // user, not owned by any one of them.
-async function userOwnsGame(userId: string, gameId: string): Promise<boolean> {
-    const owns = await pool.query(
-        `select 1 from user_owned_games uog
-         join user_platform_accounts upa on upa.id = uog.user_platform_account_id
-         where upa.user_id = $1 and uog.game_id = $2
-         limit 1`,
-        [userId, gameId]
-    );
-    return owns.rows.length > 0;
-}
-
 gamesRouter.put("/games/:gameId/cover", requireAuth, async (req, res, next) => {
     try {
         if (!isHttpUrl(req.body?.url)) {
@@ -505,6 +495,8 @@ gamesRouter.post("/games/:gameId/cover/upload", requireAuth, (req, res, next) =>
             deleteIfUploaded(previous.rows[0]?.cover_image_url);
             res.json({ ok: true, url });
         } catch (e) {
+            // The file is already on disk; don't leave it with nothing pointing at it.
+            if (req.file) deleteIfUploaded(publicUploadUrl("covers", req.file));
             next(e);
         }
     });
@@ -676,6 +668,7 @@ gamesRouter.post("/achievements/:achievementId/icon/upload", requireAuth, (req, 
             deleteIfUploaded(previous.rows[0]?.icon_url);
             res.json({ ok: true, url });
         } catch (e) {
+            if (req.file) deleteIfUploaded(publicUploadUrl("icons", req.file));
             next(e);
         }
     });

@@ -14,6 +14,7 @@ import { splitPlatformLink, GameSplitError } from "./gameSplitter";
 import { rejectGameSplitCandidate } from "./legacySignalSplitDetector";
 import { confirmGameMerge, confirmGameSplit, reopenGameReviewCandidate, rescoreOwnersOf, resolveGameReviewBatch, type GameReviewQueue } from "./gameReview";
 import { recomputeUserScore } from "../scoring";
+import { userOwnsGame } from "../games/ownership";
 import { normalizeRarityTiersForAllGames, normalizeRarityTiersForGame } from "../scoring/rarityNormalization";
 
 export const matchingRouter = Router();
@@ -70,15 +71,9 @@ matchingRouter.post("/games/merge", requireAuth, async (req, res, next) => {
         // Still rescore every user who owns this (shared, canonical) game,
         // not just whoever clicked - the same reasoning as the candidate
         // confirm/reject handlers below.
-        const affectedUsers = await pool.query(
-            `select distinct upa.user_id from user_owned_games uog
-             join user_platform_accounts upa on upa.id = uog.user_platform_account_id
-             where uog.game_id = $1`,
-            [keepGameId]
-        );
-        for (const user of affectedUsers.rows) await recomputeUserScore(user.user_id);
+        const usersRescored = await rescoreOwnersOf([keepGameId]);
 
-        res.json({ ...achievementResult, usersRescored: affectedUsers.rows.length });
+        res.json({ ...achievementResult, usersRescored });
     } catch (err) {
         next(err);
     }
@@ -93,14 +88,7 @@ matchingRouter.post("/games/:gameId/split", requireAuth, async (req, res, next) 
         }
         const { gameId } = req.params;
 
-        const owned = await pool.query(
-            `select 1 from user_owned_games uog
-             join user_platform_accounts upa on upa.id = uog.user_platform_account_id
-             where upa.user_id = $1 and uog.game_id = $2
-             limit 1`,
-            [req.user!.id, gameId]
-        );
-        if (owned.rows.length === 0) {
+        if (!(await userOwnsGame(req.user!.id, gameId))) {
             return res.status(404).json({ error: "Game not found in your library" });
         }
 
@@ -117,15 +105,9 @@ matchingRouter.post("/games/:gameId/split", requireAuth, async (req, res, next) 
         await normalizeRarityTiersForGame(gameId);
         await normalizeRarityTiersForGame(result.newGameId);
 
-        const affectedUsers = await pool.query(
-            `select distinct upa.user_id from user_owned_games uog
-             join user_platform_accounts upa on upa.id = uog.user_platform_account_id
-             where uog.game_id in ($1, $2)`,
-            [gameId, result.newGameId]
-        );
-        for (const user of affectedUsers.rows) await recomputeUserScore(user.user_id);
+        const usersRescored = await rescoreOwnersOf([gameId, result.newGameId]);
 
-        res.json({ ...result, usersRescored: affectedUsers.rows.length });
+        res.json({ ...result, usersRescored });
     } catch (err) {
         next(err);
     }

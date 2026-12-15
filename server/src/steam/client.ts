@@ -1,4 +1,5 @@
 import { getSteamApiKey } from "../settings/steamApiKey";
+import { fetchWithTimeout } from "../http";
 
 const BASE_URL = "https://api.steampowered.com";
 
@@ -8,7 +9,7 @@ async function get<T>(path: string, params: Record<string, string>): Promise<T> 
     url.searchParams.set("format", "json");
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
 
-    const res = await fetch(url);
+    const res = await fetchWithTimeout(url);
     if (!res.ok) {
         throw new Error(`Steam API ${path} failed: ${res.status} ${res.statusText}`);
     }
@@ -65,7 +66,7 @@ export async function getSchemaForGame(appId: number): Promise<GameAchievementSc
 export async function getHiddenDescriptions(appId: number): Promise<Map<string, string>> {
     const found = new Map<string, string>();
     try {
-        const res = await fetch(`https://steamcommunity.com/stats/${appId}/achievements/?l=english`, {
+        const res = await fetchWithTimeout(`https://steamcommunity.com/stats/${appId}/achievements/?l=english`, {
             headers: { "User-Agent": "Mozilla/5.0 (Unified Achievement Manager)" },
         });
         if (!res.ok) return found;
@@ -143,7 +144,7 @@ export async function searchApps(term: string): Promise<SteamSearchResult[]> {
     url.searchParams.set("cc", "us");
     url.searchParams.set("l", "en");
 
-    const res = await fetch(url);
+    const res = await fetchWithTimeout(url);
     if (!res.ok) return [];
     const data = (await res.json()) as { items?: SteamSearchResult[] };
     return data.items ?? [];

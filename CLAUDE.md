@@ -24,7 +24,7 @@ npx tsc --noEmit -p tsconfig.test.json
 npm test
 ```
 
-Desktop (`cd desktop`): `npm ci`, then `npm run typecheck`. There's no desktop test runner; CI's Windows installer smoke test (`desktop/scripts/smoke-test.ps1`) covers it.
+Desktop (`cd desktop`): `npm ci`, then `npm run typecheck` and `npm test` (vitest, for the backup/restore code). CI's Windows installer smoke test (`desktop/scripts/smoke-test.ps1`) covers the rest.
 
 CI (`.github/workflows/ci.yml`) runs the server checks with a Postgres service, the desktop typecheck, and a Windows installer build + install/launch/uninstall smoke test. All three are required checks on `master`.
 
@@ -36,6 +36,7 @@ Integration tests **truncate tables**, so never point them at real data. Use the
 
 - `npm run dev` in `server/` serves the dashboard at http://127.0.0.1:3000 with data in `server/.dev-data`. The `uam-server` entry in `.claude/launch.json` starts it.
 - Use `127.0.0.1`, not `localhost`: Steam sign-in loses its session otherwise.
+- The installed app makes a random token at launch (`UAM_LOCAL_TOKEN`) and the server rejects requests without it; the window and the main process's polls (`desktop/src/localFetch.ts`) send it. From source there is no token, so a browser works.
 - The server caches `index.html` in memory (`staticPages.ts`). Restart it after editing the dashboard or switching branches.
 - Stopping the preview hard-kills the server and orphans the embedded PostgreSQL. Stop it with `pg_ctl stop -D server/.dev-data/postgres` (binary under `server/node_modules/@embedded-postgres/windows-x64/native/bin`) before moving or deleting the data folder.
 - Two local servers on 127.0.0.1 share the `connect.sid` cookie and keep renewing each other's sessions. Run one at a time.

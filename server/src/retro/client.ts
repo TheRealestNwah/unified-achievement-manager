@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from "../http";
 const BASE_URL = "https://retroachievements.org/API";
 const MEDIA_BASE_URL = "https://media.retroachievements.org";
 
@@ -17,7 +18,7 @@ async function get<T>(path: string, params: Record<string, string>): Promise<T> 
     const url = new URL(`${BASE_URL}/${path}`);
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
 
-    const res = await fetch(url);
+    const res = await fetchWithTimeout(url);
     if (res.status === 401 || res.status === 403) {
         throw new RetroApiError(res.status, "RetroAchievements rejected that username/API key combination");
     }

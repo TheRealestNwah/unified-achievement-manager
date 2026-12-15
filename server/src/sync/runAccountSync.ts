@@ -27,6 +27,14 @@ export function syncingAccountIds(): Set<string> {
     return new Set(inFlight.keys());
 }
 
+// Resolves once no account sync is running. Matching merges and deletes games,
+// which would pull them out from under a sync that is still writing to them.
+// shortcut: a sync that starts while matching runs isn't held back; the
+// matching pass is short, so revisit if that ever shows up in the sync errors.
+export async function waitForSyncsToFinish(): Promise<void> {
+    while (inFlight.size > 0) await Promise.allSettled([...inFlight.values()]);
+}
+
 export function runAccountSync(account: PlatformAccountRow): Promise<SyncSummary> {
     const running = inFlight.get(account.id);
     if (running) return running;

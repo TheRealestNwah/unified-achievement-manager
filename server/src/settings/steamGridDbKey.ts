@@ -1,6 +1,7 @@
 import { config } from "../config";
 import { pool } from "../db";
 import { decryptCredential, encryptCredential } from "../security/credentials";
+import { fetchWithTimeout } from "../http";
 
 const SETTING_KEY = "steamgriddb_api_key";
 export const STEAMGRIDDB_API = "https://www.steamgriddb.com/api/v2";
@@ -13,7 +14,7 @@ export async function getSteamGridDbApiKey(): Promise<string | undefined> {
 
 // Any authenticated lookup works as a probe; 220 (Half-Life 2) always exists.
 export async function isValidSteamGridDbApiKey(apiKey: string): Promise<boolean> {
-    const res = await fetch(`${STEAMGRIDDB_API}/games/steam/220`, { headers: { Authorization: `Bearer ${apiKey}` } });
+    const res = await fetchWithTimeout(`${STEAMGRIDDB_API}/games/steam/220`, { headers: { Authorization: `Bearer ${apiKey}` } });
     if (res.status === 401 || res.status === 403) return false;
     if (!res.ok) throw new Error(`SteamGridDB didn't respond (${res.status}); try again in a moment`);
     return true;

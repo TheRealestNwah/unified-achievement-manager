@@ -1,4 +1,5 @@
 import { Client } from "@xhayper/discord-rpc";
+import { localFetch } from "./localFetch";
 
 // The Trophyverse Discord application's client ID (see #195) - a client ID
 // identifies which app is asking, not a credential, so it's fine to commit
@@ -22,7 +23,7 @@ const startTimestamp = new Date();
 
 async function fetchPresenceData(serverUrl: string): Promise<PresenceData | null> {
     try {
-        const res = await fetch(`${serverUrl}/api/setup/discord-presence-data`);
+        const res = await localFetch(`${serverUrl}/api/setup/discord-presence-data`);
         if (!res.ok) return null;
         return (await res.json()) as PresenceData;
     } catch {
