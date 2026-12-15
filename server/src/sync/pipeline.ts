@@ -5,6 +5,8 @@ import { normalizeRarityTiersForGame } from "../scoring/rarityNormalization";
 import {
     getOrCreateAchievementLink,
     getOrCreateCanonicalGame,
+    KnownAchievementLink,
+    loadAchievementLinks,
     reconcileOwnershipForPlatform,
     recordOwnership,
     recordUnlock,
@@ -45,8 +47,9 @@ export async function runSyncPipeline(adapter: AnyPlatformAdapter, accountId: st
         if (list.kind === "achievements" && list.achievements.length > 0) {
             const gameId = await getOrCreateCanonicalGame(platformId, game.platformGameId, list.title, list.coverImageUrl, list.consoleVariant);
             await recordOwnership(accountId, gameId);
+            const known = await loadAchievementLinks(platformId, game.platformGameId);
             for (const achievement of list.achievements) {
-                const result = await recordAchievement(accountId, platformId, gameId, game, achievement);
+                const result = await recordAchievement(accountId, platformId, gameId, game, achievement, known);
                 if (result === "unlocked") achievementsUnlocked++;
                 if (result === "revoked") achievementsRevoked++;
             }
@@ -82,12 +85,14 @@ async function recordAchievement(
     platformId: string,
     gameId: string,
     game: OwnedGame<unknown>,
-    achievement: AchievementEntry
+    achievement: AchievementEntry,
+    known: Map<string, KnownAchievementLink>
 ): Promise<"unlocked" | "revoked" | "unchanged"> {
     const linkId = await getOrCreateAchievementLink(
         gameId,
         { platformId, platformGameId: game.platformGameId, platformAchievementId: achievement.id },
-        achievement
+        achievement,
+        known
     );
     if (!achievement.unlocked) {
         // The platform now reports it locked: correct a stored unlock rather

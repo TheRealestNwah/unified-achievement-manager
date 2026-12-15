@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from "../http";
 // GOG has no official public API. This client follows the community
 // reverse-engineered documentation (https://github.com/Yepoleb/gogapidocs),
 // the same discipline as PSN/Xbox's clients in this codebase - endpoints,
@@ -40,7 +41,7 @@ export class GogApiError extends Error {
 }
 
 async function get<T>(baseUrl: string, path: string, accessToken?: string): Promise<T> {
-    const res = await fetch(`${baseUrl}${path}`, {
+    const res = await fetchWithTimeout(`${baseUrl}${path}`, {
         headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
     });
     if (res.status === 401) throw new GogApiError(401, "GOG access token was rejected");
@@ -66,7 +67,7 @@ async function exchangeForTokens(params: Record<string, string>, refused: string
         ...params,
     }).toString();
 
-    const res = await fetch(`${AUTH_BASE_URL}/token?${query}`);
+    const res = await fetchWithTimeout(`${AUTH_BASE_URL}/token?${query}`);
     if (!res.ok) {
         if (res.status === 400 || res.status === 401) throw new GogApiError(401, refused);
         throw new GogApiError(res.status, `GOG token request failed: ${res.status}`);

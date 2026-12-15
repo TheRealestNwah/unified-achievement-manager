@@ -37,7 +37,7 @@ describe("GOG client response parsing", () => {
     it("stringifies owned product ids", async () => {
         respond({ owned: [1207658924, 1495134320] });
         await expect(getOwnedGameIds("access")).resolves.toEqual(["1207658924", "1495134320"]);
-        expect(fetchMock.mock.calls[0][1]).toEqual({ headers: { Authorization: "Bearer access" } });
+        expect(fetchMock.mock.calls[0][1]).toMatchObject({ headers: { Authorization: "Bearer access" } });
     });
 
     it("prefers the 2x logo and adds https to protocol-relative image URLs", async () => {

@@ -21,7 +21,7 @@ import { startScheduler } from "./scheduler";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import { csrfProtection } from "./middleware/csrf";
-import { requireLocalHost, signInLocalProfile } from "./middleware/localProfileSession";
+import { requireLocalHost, requireLocalToken, signInLocalProfile } from "./middleware/localProfileSession";
 import { nonceMiddleware } from "./middleware/nonce";
 import { jsonErrorHandler } from "./middleware/errorHandler";
 import { sendPageWithNonce } from "./staticPages";
@@ -31,6 +31,7 @@ export const app = express();
 
 app.disable("x-powered-by");
 app.use(requireLocalHost(config.port));
+app.use(requireLocalToken(process.env.UAM_LOCAL_TOKEN));
 app.use(nonceMiddleware);
 app.use(
     helmet({

@@ -2,6 +2,7 @@ import { config } from "../config";
 import { pool } from "../db";
 import { configureSteamStrategy } from "../auth/passport";
 import { decryptCredential, encryptCredential } from "../security/credentials";
+import { fetchWithTimeout } from "../http";
 
 const SETTING_KEY = "steam_api_key";
 // Any public Steam ID works; this one (Valve's Robin Walker) is stable.
@@ -34,7 +35,7 @@ export async function isValidSteamApiKey(apiKey: string): Promise<boolean> {
     const url = new URL("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/");
     url.searchParams.set("key", apiKey);
     url.searchParams.set("steamids", PROBE_STEAM_ID);
-    const res = await fetch(url);
+    const res = await fetchWithTimeout(url);
     if (res.status === 401 || res.status === 403) return false;
     if (!res.ok) throw new Error(`Steam didn't respond (${res.status}); try again in a moment`);
     return true;

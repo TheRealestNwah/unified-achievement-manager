@@ -11,6 +11,7 @@
     "build:server": "npm --prefix ../server run build",
     "start": "npm run build:server && npm run build && electron .",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "postinstall": "node node_modules/electron/install.js",
     "dist": "npm run build:server && node scripts/stage-server.mjs && npm run build && electron-builder --win --publish never",
     "dist:mac": "npm run build:server && node scripts/stage-server.mjs && npm run build && electron-builder --mac --publish never"
@@ -19,7 +20,8 @@
     "@types/node": "24.13.6",
     "electron": "44.4.5",
     "electron-builder": "26.15.3",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vitest": "^4.1.12"
   },
   "author": "TheRealestNwah",
   "build": {

@@ -64,6 +64,7 @@ jobs:
 
       - run: npm ci
       - run: npm run typecheck
+      - run: npm test
 
   windows-installer:
     runs-on: windows-latest

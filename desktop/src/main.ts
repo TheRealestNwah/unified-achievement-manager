@@ -1,3 +1,4 @@
+import { randomBytes } from "crypto";
 import fs from "fs";
 import path from "path";
 import { format } from "util";
@@ -7,6 +8,7 @@ import { automaticUpdatesEnabled, handleWindowClose, HIDDEN_LAUNCH_ARG, launched
 import { startUnlockNotifications, stopUnlockNotifications } from "./notifications";
 import { loadWindowState, trackWindowState } from "./windowState";
 import { backupDataFolder, defaultBackupName, defaultExportName, exportToArchive, importFromArchive, type PortableData, restoreDataFolder } from "./backup";
+import { LOCAL_TOKEN_HEADER } from "./localFetch";
 import { checkForUpdatesNow, startAutoUpdates, stopAutoUpdates, updateStillInstalling } from "./updater";
 
 interface RunningApp {
@@ -416,11 +418,17 @@ async function start(): Promise<void> {
     // Tells the in-process server it's inside the desktop app, so the
     // dashboard offers the desktop-only settings (see #249).
     process.env.UAM_DESKTOP = "1";
+    // Only this window and this process may talk to the server (see requireLocalToken).
+    const localToken = randomBytes(24).toString("hex");
+    process.env.UAM_LOCAL_TOKEN = localToken;
     const { startApp } = require(serverEntry()) as {
         startApp(options: { dataDir: string; onDatabaseLost(): void }): Promise<RunningApp>;
     };
     running = await startApp({ dataDir, onDatabaseLost: () => void handleDatabaseLost() });
     appOrigin = new URL(running.url).origin;
+    session.defaultSession.webRequest.onBeforeSendHeaders({ urls: [`${appOrigin}/*`] }, (details, callback) => {
+        callback({ requestHeaders: { ...details.requestHeaders, [LOCAL_TOKEN_HEADER]: localToken } });
+    });
     console.log(`Server ready at ${running.url}`);
     await mainWindow?.loadURL(running.url);
 
